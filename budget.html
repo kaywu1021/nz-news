@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Budget — no keys, no accounts</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7; --surface: #fcfcfb;
+    --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+    --hairline: #e1e0d9; --border: rgba(11,11,11,0.10);
+    --accent: #2a78d6; --accent-track: #cde2fb;
+    --good-text: #006300;
+    --warning: #fab219; --critical: #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface: #1a1a19;
+      --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+      --hairline: #2c2c2a; --border: rgba(255,255,255,0.10);
+      --accent: #3987e5; --accent-track: #1c3a5e;
+      --good-text: #0ca30c;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page); color: var(--ink); line-height: 1.5;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 14px 20px; background: var(--surface);
+    border-bottom: 1px solid var(--hairline);
+    position: sticky; top: 0; z-index: 2;
+  }
+  header h1 { font-size: 18px; font-weight: 700; }
+  header .tagline { font-size: 12px; color: var(--muted); }
+  header .spacer { flex: 1; }
+  .monthnav { display: flex; align-items: center; gap: 6px; }
+  .monthnav .month { font-weight: 600; min-width: 130px; text-align: center; }
+  button {
+    font: inherit; color: var(--ink); background: var(--page);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 60px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em;
+       color: var(--muted); margin: 26px 0 10px; font-weight: 600; }
+  .card {
+    background: var(--surface); border: 1px solid var(--hairline);
+    border-radius: 14px; padding: 16px 18px;
+  }
+
+  /* KPI row of stat tiles */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: var(--surface); border: 1px solid var(--hairline); border-radius: 14px; padding: 14px 16px; }
+  .tile .label { font-size: 13px; color: var(--ink-2); }
+  .tile .value { font-size: 28px; font-weight: 600; margin-top: 2px; }
+  .tile .delta { font-size: 12px; margin-top: 2px; color: var(--muted); }
+  .tile .delta.up-bad { color: var(--critical); }
+  .tile .delta.down-good { color: var(--good-text); }
+  .tile .delta.over { color: var(--critical); font-weight: 600; }
+
+  /* Category rows: meter when a budget is set, plain bar otherwise */
+  .cat { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; }
+  .cat + .cat { border-top: 1px solid var(--hairline); }
+  .cat .name { font-weight: 600; font-size: 14px; }
+  .cat .nums { font-size: 13px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+  .cat .track {
+    grid-column: 1 / -1; height: 10px; border-radius: 4px;
+    background: var(--accent-track); overflow: hidden;
+  }
+  .cat .track.warning { background: color-mix(in srgb, var(--warning) 22%, var(--surface)); }
+  .cat .track.critical { background: color-mix(in srgb, var(--critical) 22%, var(--surface)); }
+  .cat .track.plain { background: transparent; }
+  .cat .fill { height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
+  .cat .track.warning .fill { background: var(--warning); }
+  .cat .track.critical .fill { background: var(--critical); }
+  .cat .status { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+  .cat .status .warn-note { color: var(--ink-2); font-weight: 600; }
+  .cat .status .over-note { color: var(--critical); font-weight: 600; }
+  .cat .limit-edit { display: inline-flex; align-items: center; gap: 4px; }
+  .cat input.limit {
+    font: inherit; font-size: 12px; width: 84px; padding: 2px 6px;
+    color: var(--ink); background: var(--page);
+    border: 1px solid var(--border); border-radius: 6px;
+  }
+
+  /* Add-transaction form */
+  form.add { display: grid; grid-template-columns: 136px 1fr 150px 120px auto auto; gap: 8px; align-items: center; }
+  form.add input, form.add select {
+    font: inherit; font-size: 14px; padding: 7px 10px; width: 100%;
+    color: var(--ink); background: var(--page);
+    border: 1px solid var(--border); border-radius: 8px;
+  }
+  @media (max-width: 720px) {
+    form.add { grid-template-columns: 1fr 1fr; }
+    form.add input[name="desc"] { grid-column: 1 / -1; }
+  }
+
+  /* Transactions */
+  .tx { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 14px; }
+  .tx + .tx { border-top: 1px solid var(--hairline); }
+  .tx .date { color: var(--muted); font-size: 12px; width: 52px; flex: none; }
+  .tx .desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tx .cat-badge {
+    font-size: 11px; color: var(--ink-2); background: var(--page);
+    border: 1px solid var(--hairline); border-radius: 999px; padding: 1px 8px; flex: none;
+  }
+  .tx .amt { font-variant-numeric: tabular-nums; font-weight: 600; flex: none; }
+  .tx .amt.income { color: var(--good-text); }
+  .tx .del { border: none; background: none; color: var(--muted); font-size: 15px; padding: 2px 6px; }
+  .tx .del:hover { color: var(--critical); }
+
+  /* AI tips */
+  #tips { font-size: 15px; }
+  #tips h3 { font-size: 15px; margin: 12px 0 4px; color: var(--accent); }
+  #tips h3:first-child { margin-top: 0; }
+  #tips ul { margin: 4px 0 10px 20px; }
+  #tips li { margin: 4px 0; }
+  #tips p { margin: 6px 0; }
+  #tips .thinking { color: var(--muted); font-style: italic; }
+  .error { color: var(--critical); }
+  .empty { color: var(--muted); font-size: 14px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .note { font-size: 12px; color: var(--muted); }
+  footer { text-align: center; font-size: 12px; color: var(--muted); padding: 20px; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>💸 Budget</h1>
+  <span class="tagline">no keys · no accounts · data stays in your browser</span>
+  <span class="spacer"></span>
+  <nav class="monthnav">
+    <button id="prev" aria-label="Previous month">‹</button>
+    <span class="month" id="monthlabel"></span>
+    <button id="next" aria-label="Next month">›</button>
+  </nav>
+</header>
+<main>
+  <h2>This month</h2>
+  <div class="tiles" id="tiles"></div>
+
+  <h2>Budgets by category</h2>
+  <div class="card" id="cats"></div>
+
+  <h2>Add a transaction</h2>
+  <form class="add card" id="addform">
+    <input name="date" type="date" required aria-label="Date">
+    <input name="desc" type="text" placeholder="Description" required aria-label="Description">
+    <select name="cat" aria-label="Category"></select>
+    <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" required aria-label="Amount">
+    <select name="kind" aria-label="Type">
+      <option value="expense">Expense</option>
+      <option value="income">Income</option>
+    </select>
+    <button class="primary" type="submit">Add</button>
+  </form>
+
+  <h2>Transactions</h2>
+  <div class="card" id="txlist"></div>
+
+  <h2>AI tips</h2>
+  <div class="card" id="tips">
+    <div class="toolbar">
+      <button id="coach" class="primary">Get tips on this month</button>
+      <span class="note">sends only your category totals to the AI — never individual transactions</span>
+    </div>
+  </div>
+
+  <h2>Backup</h2>
+  <div class="card toolbar">
+    <button id="export">Export JSON</button>
+    <button id="importbtn">Import JSON</button>
+    <input id="importfile" type="file" accept=".json,application/json" hidden>
+    <span class="note">everything is stored in this browser's localStorage — export to move devices</span>
+  </div>
+</main>
+<footer>
+  No API keys, no sign-up · tips by <a href="https://pollinations.ai" rel="noopener" target="_blank">Pollinations.AI</a>'s
+  free keyless API · your data never leaves this browser except the aggregate totals you choose to send for tips
+</footer>
+
+<script>
+const CATS = ["Groceries", "Rent & bills", "Transport", "Eating out", "Entertainment", "Health", "Shopping", "Other"];
+const AI_API = "https://text.pollinations.ai/openai?referrer=kaywu-budget";
+const STORE_KEY = "budget-data-v1";
+const NZD = new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" });
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => NZD.format(n);
+
+let state = load();
+let month = new Date().toISOString().slice(0, 7); // "YYYY-MM"
+
+function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (raw && Array.isArray(raw.tx) && typeof raw.budgets === "object") return raw;
+  } catch { /* corrupted — start fresh */ }
+  return { tx: [], budgets: {} };
+}
+function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+
+function monthTx(m) { return state.tx.filter((t) => t.date.slice(0, 7) === m); }
+function spentByCat(m) {
+  const out = {};
+  for (const t of monthTx(m)) if (t.kind === "expense") out[t.cat] = (out[t.cat] || 0) + t.amount;
+  return out;
+}
+function totals(m) {
+  let income = 0, spent = 0;
+  for (const t of monthTx(m)) t.kind === "income" ? (income += t.amount) : (spent += t.amount);
+  return { income, spent };
+}
+function shiftMonth(m, delta) {
+  const [y, mo] = m.split("-").map(Number);
+  const d = new Date(y, mo - 1 + delta, 1);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+function monthName(m) {
+  const [y, mo] = m.split("-").map(Number);
+  return new Date(y, mo - 1, 1).toLocaleString("en-NZ", { month: "long", year: "numeric" });
+}
+
+function renderTiles() {
+  const { income, spent } = totals(month);
+  const prev = totals(shiftMonth(month, -1));
+  const remaining = income - spent;
+  const box = $("tiles");
+  box.innerHTML = "";
+
+  const tile = (label, value, deltaHtml) => {
+    const d = document.createElement("div");
+    d.className = "tile";
+    d.innerHTML = '<div class="label"></div><div class="value"></div>' + (deltaHtml ? '<div class="delta"></div>' : "");
+    d.querySelector(".label").textContent = label;
+    d.querySelector(".value").textContent = value;
+    if (deltaHtml) {
+      const el = d.querySelector(".delta");
+      el.className = "delta " + deltaHtml.cls;
+      el.textContent = deltaHtml.text;
+    }
+    box.appendChild(d);
+  };
+
+  tile("Income", fmt(income));
+  let spentDelta = null;
+  if (prev.spent > 0) {
+    const pct = Math.round(((spent - prev.spent) / prev.spent) * 100);
+    spentDelta = pct >= 0
+      ? { cls: "up-bad", text: "▲ " + pct + "% vs " + monthName(shiftMonth(month, -1)).split(" ")[0] }
+      : { cls: "down-good", text: "▼ " + Math.abs(pct) + "% vs " + monthName(shiftMonth(month, -1)).split(" ")[0] };
+  }
+  tile("Spent", fmt(spent), spentDelta);
+  tile("Remaining", fmt(remaining), remaining < 0 ? { cls: "over", text: "⚠ overspent" } : null);
+}
+
+function renderCats() {
+  const box = $("cats");
+  box.innerHTML = "";
+  const spent = spentByCat(month);
+  const maxSpent = Math.max(1, ...Object.values(spent));
+
+  for (const cat of CATS) {
+    const used = spent[cat] || 0;
+    const limit = state.budgets[cat] || 0;
+    const row = document.createElement("div");
+    row.className = "cat";
+
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = cat;
+    const nums = document.createElement("div");
+    nums.className = "nums";
+    nums.textContent = limit ? fmt(used) + " of " + fmt(limit) : fmt(used);
+    row.append(name, nums);
+
+    const track = document.createElement("div");
+    track.className = "track";
+    const fill = document.createElement("div");
+    fill.className = "fill";
+    const status = document.createElement("div");
+    status.className = "status";
+
+    if (limit) {
+      const pct = used / limit;
+      const shown = Math.min(pct, 1) * 100;
+      fill.style.width = shown + "%";
+      track.setAttribute("role", "meter");
+      track.setAttribute("aria-valuenow", Math.round(pct * 100));
+      track.setAttribute("aria-valuemin", "0");
+      track.setAttribute("aria-valuemax", "100");
+      track.setAttribute("aria-label", cat + " budget used");
+      if (pct >= 1) {
+        track.classList.add("critical");
+        status.innerHTML = '<span class="over-note"></span>';
+        status.firstChild.textContent = "⛔ Over by " + fmt(used - limit);
+      } else if (pct >= 0.8) {
+        track.classList.add("warning");
+        status.innerHTML = '<span class="warn-note"></span>';
+        status.firstChild.textContent = "⚠ Near limit — " + Math.round(pct * 100) + "% used";
+      } else {
+        status.textContent = "✓ " + Math.round(pct * 100) + "% used";
+      }
+    } else if (used > 0) {
+      // No budget set: a plain bar (no track) shows magnitude relative to the biggest category
+      track.classList.add("plain");
+      fill.style.width = (used / maxSpent) * 100 + "%";
+      track.setAttribute("aria-hidden", "true");
+      status.textContent = "";
+    }
+    if (limit || used > 0) {
+      track.appendChild(fill);
+      row.appendChild(track);
+    }
+
+    const edit = document.createElement("span");
+    edit.className = "limit-edit";
+    const lab = document.createElement("span");
+    lab.textContent = limit ? "· limit" : "set a monthly limit:";
+    const input = document.createElement("input");
+    input.className = "limit";
+    input.type = "number";
+    input.min = "0";
+    input.step = "1";
+    input.placeholder = "$";
+    if (limit) input.value = limit;
+    input.setAttribute("aria-label", cat + " monthly limit");
+    input.onchange = () => {
+      const v = parseFloat(input.value);
+      if (v > 0) state.budgets[cat] = v;
+      else delete state.budgets[cat];
+      save();
+      render();
+    };
+    edit.append(lab, input);
+    if (status.textContent) status.appendChild(document.createTextNode("  "));
+    status.appendChild(edit);
+    row.appendChild(status);
+
+    box.appendChild(row);
+  }
+}
+
+function renderTx() {
+  const box = $("txlist");
+  box.innerHTML = "";
+  const items = monthTx(month).slice().sort((a, b) => b.date.localeCompare(a.date));
+  if (items.length === 0) {
+    const p = document.createElement("p");
+    p.className = "empty";
+    p.textContent = "No transactions in " + monthName(month) + " yet — add one above.";
+    box.appendChild(p);
+    return;
+  }
+  for (const t of items) {
+    const row = document.createElement("div");
+    row.className = "tx";
+    const date = document.createElement("span");
+    date.className = "date";
+    date.textContent = t.date.slice(8) + " " + monthName(month).slice(0, 3);
+    const desc = document.createElement("span");
+    desc.className = "desc";
+    desc.textContent = t.desc;
+    const badge = document.createElement("span");
+    badge.className = "cat-badge";
+    badge.textContent = t.kind === "income" ? "Income" : t.cat;
+    const amt = document.createElement("span");
+    amt.className = "amt" + (t.kind === "income" ? " income" : "");
+    amt.textContent = (t.kind === "income" ? "+" : "−") + fmt(t.amount);
+    const del = document.createElement("button");
+    del.className = "del";
+    del.textContent = "✕";
+    del.setAttribute("aria-label", "Delete " + t.desc);
+    del.onclick = () => {
+      state.tx = state.tx.filter((x) => x.id !== t.id);
+      save();
+      render();
+    };
+    row.append(date, desc, badge, amt, del);
+    box.appendChild(row);
+  }
+}
+
+function render() {
+  $("monthlabel").textContent = monthName(month);
+  renderTiles();
+  renderCats();
+  renderTx();
+}
+
+// ---- AI tips (free keyless API, aggregates only) ----
+
+function stripAd(text) {
+  const markers = ["**Support Pollinations", "🌸", "Powered by Pollinations"];
+  let cut = text.length;
+  for (const m of markers) {
+    const i = text.indexOf(m);
+    if (i !== -1 && i < cut) cut = i;
+  }
+  return text.slice(0, cut).replace(/[-\s]+$/, "");
+}
+
+function renderMarkdown(md) {
+  const esc = md.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const lines = esc.split("\n");
+  let html = "", inList = false;
+  for (const line of lines) {
+    const bolded = line.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    const bullet = bolded.match(/^\s*[-*]\s+(.*)/);
+    const header = bolded.match(/^\s*#{1,4}\s+(.*)/);
+    if (bullet) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += "<li>" + bullet[1] + "</li>";
+    } else {
+      if (inList) { html += "</ul>"; inList = false; }
+      if (header) html += "<h3>" + header[1] + "</h3>";
+      else if (bolded.trim()) html += "<p>" + bolded + "</p>";
+    }
+  }
+  if (inList) html += "</ul>";
+  return html;
+}
+
+function monthDigest() {
+  const { income, spent } = totals(month);
+  const prev = totals(shiftMonth(month, -1));
+  const byCat = spentByCat(month);
+  const lines = [
+    "Month: " + monthName(month),
+    "Income: " + fmt(income),
+    "Total spent: " + fmt(spent) + (prev.spent ? " (last month: " + fmt(prev.spent) + ")" : ""),
+    "Spending by category (with monthly limit if set):",
+  ];
+  for (const cat of CATS) {
+    const used = byCat[cat] || 0;
+    const limit = state.budgets[cat];
+    if (!used && !limit) continue;
+    lines.push("- " + cat + ": " + fmt(used) + (limit ? " of " + fmt(limit) + " limit" : " (no limit set)"));
+  }
+  return lines.join("\n");
+}
+
+async function getTips() {
+  const btn = $("coach");
+  const box = $("tips");
+  const out = document.createElement("div");
+  box.querySelector(".output")?.remove();
+  out.className = "output";
+  out.innerHTML = '<p class="thinking">Reading your month and writing tips…</p>';
+  box.appendChild(out);
+  btn.disabled = true;
+  try {
+    if (monthTx(month).length === 0) throw new Error("Add some transactions first — there's nothing to analyse yet.");
+    const res = await fetch(AI_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai",
+        stream: true,
+        max_tokens: 4000,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a practical, friendly personal-finance coach for a New Zealand household. " +
+              "Given a monthly budget summary (NZD), write 3-5 short markdown bullet tips: " +
+              "call out categories over or near their limit, the savings rate, and one concrete next step. " +
+              "Bold the key subject of each bullet. Use only the numbers provided — never invent transactions. " +
+              "Keep it under 180 words, no preamble.",
+          },
+          { role: "user", content: monthDigest() },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(res.status === 429 ? "AI is rate-limited — try again in ~15 seconds." : "AI request failed (" + res.status + ")");
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "", text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+        const data = line.slice(6).trim();
+        if (data === "[DONE]") continue;
+        try {
+          const delta = JSON.parse(data).choices?.[0]?.delta;
+          if (delta?.content) {
+            text += delta.content;
+            out.innerHTML = renderMarkdown(stripAd(text));
+          }
+        } catch { /* partial line */ }
+      }
+    }
+    const clean = stripAd(text);
+    if (!clean.trim()) throw new Error("AI returned an empty answer — try again.");
+    out.innerHTML = renderMarkdown(clean);
+  } catch (err) {
+    out.innerHTML = "";
+    const p = document.createElement("p");
+    p.className = "error";
+    p.textContent = "❌ " + err.message;
+    out.appendChild(p);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---- Wiring ----
+
+const form = $("addform");
+for (const cat of CATS) {
+  const opt = document.createElement("option");
+  opt.value = cat;
+  opt.textContent = cat;
+  form.elements.cat.appendChild(opt);
+}
+form.elements.date.value = new Date().toISOString().slice(0, 10);
+form.onsubmit = (e) => {
+  e.preventDefault();
+  const f = form.elements;
+  state.tx.push({
+    id: crypto.randomUUID(),
+    date: f.date.value,
+    desc: f.desc.value.trim(),
+    cat: f.kind.value === "income" ? "Income" : f.cat.value,
+    amount: Math.abs(parseFloat(f.amount.value)),
+    kind: f.kind.value,
+  });
+  save();
+  month = f.date.value.slice(0, 7);
+  f.desc.value = "";
+  f.amount.value = "";
+  render();
+};
+
+$("prev").onclick = () => { month = shiftMonth(month, -1); render(); };
+$("next").onclick = () => { month = shiftMonth(month, 1); render(); };
+$("coach").onclick = getTips;
+
+$("export").onclick = () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "budget-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$("importbtn").onclick = () => $("importfile").click();
+$("importfile").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const raw = JSON.parse(await file.text());
+    if (!Array.isArray(raw.tx) || typeof raw.budgets !== "object") throw new Error("bad shape");
+    state = raw;
+    save();
+    render();
+  } catch {
+    alert("That file doesn't look like a budget backup.");
+  }
+  e.target.value = "";
+};
+
+render();
+</script>
+</body>
+</html>
