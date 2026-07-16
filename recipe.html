@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recipes — no keys, no accounts</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7; --surface: #fcfcfb;
+    --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+    --hairline: #e1e0d9; --border: rgba(11,11,11,0.10);
+    --accent: #2a78d6; --accent-wash: #cde2fb;
+    --good-text: #006300; --critical: #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface: #1a1a19;
+      --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+      --hairline: #2c2c2a; --border: rgba(255,255,255,0.10);
+      --accent: #3987e5; --accent-wash: #1c3a5e;
+      --good-text: #0ca30c;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page); color: var(--ink); line-height: 1.5;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 14px 20px; background: var(--surface);
+    border-bottom: 1px solid var(--hairline);
+    position: sticky; top: 0; z-index: 2;
+  }
+  header h1 { font-size: 18px; font-weight: 700; }
+  header .tagline { font-size: 12px; color: var(--muted); }
+  header .spacer { flex: 1; }
+  #search {
+    font: inherit; font-size: 14px; padding: 7px 12px; width: 210px;
+    color: var(--ink); background: var(--page);
+    border: 1px solid var(--border); border-radius: 999px;
+  }
+  button {
+    font: inherit; color: var(--ink); background: var(--page);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.danger { color: var(--critical); }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 60px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em;
+       color: var(--muted); margin: 26px 0 10px; font-weight: 600; }
+  .card {
+    background: var(--surface); border: 1px solid var(--hairline);
+    border-radius: 14px; padding: 16px 18px;
+  }
+  .chip {
+    font-size: 12px; color: var(--ink-2); background: var(--surface);
+    border: 1px solid var(--hairline); border-radius: 999px;
+    padding: 3px 12px; cursor: pointer;
+  }
+  .chip.active { background: var(--accent-wash); color: var(--ink); border-color: transparent; font-weight: 600; }
+  .chip.mini { padding: 1px 9px; font-size: 11px; cursor: default; background: var(--page); }
+  #tagchips { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0; }
+
+  /* Recipe cards */
+  #cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .rcard {
+    text-align: left; display: flex; flex-direction: column; gap: 6px; width: 100%;
+    background: var(--surface); border: 1px solid var(--hairline);
+    border-radius: 14px; padding: 14px 16px;
+  }
+  .rcard:hover { border-color: var(--accent); }
+  .rcard .title { font-weight: 600; font-size: 15px; text-wrap: balance; }
+  .rcard .meta { font-size: 12px; color: var(--muted); }
+  .rcard .tags { display: flex; gap: 4px; flex-wrap: wrap; }
+  .empty { color: var(--muted); font-size: 14px; }
+
+  /* Detail view */
+  .back { margin-bottom: 12px; }
+  #detail h1 { font-size: 22px; margin-bottom: 2px; text-wrap: balance; }
+  #detail .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+                  font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+  #detail h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em;
+               color: var(--muted); margin: 18px 0 6px; font-weight: 600; }
+  #detail ul, #detail ol { margin: 0 0 4px 22px; }
+  #detail li { margin: 4px 0; }
+  #detail .notes { color: var(--ink-2); font-size: 14px; }
+  .stepper { display: inline-flex; align-items: center; gap: 8px; }
+  .stepper button { padding: 1px 10px; border-radius: 999px; font-size: 15px; }
+  .stepper .n { font-weight: 600; color: var(--ink); min-width: 88px; text-align: center; }
+  .scalednote { color: var(--accent); font-weight: 600; }
+  .actions { display: flex; gap: 8px; margin-top: 18px; }
+
+  /* Form */
+  #rform { display: grid; gap: 10px; }
+  #rform .row { display: grid; grid-template-columns: 1fr 110px 110px; gap: 8px; }
+  #rform label { font-size: 12px; color: var(--ink-2); display: grid; gap: 3px; }
+  #rform input, #rform textarea {
+    font: inherit; font-size: 14px; padding: 7px 10px; width: 100%;
+    color: var(--ink); background: var(--page);
+    border: 1px solid var(--border); border-radius: 8px;
+  }
+  #rform textarea { resize: vertical; }
+  @media (max-width: 600px) { #rform .row { grid-template-columns: 1fr; } }
+
+  /* AI import */
+  #pastebox {
+    font: inherit; font-size: 14px; padding: 10px 12px; width: 100%;
+    min-height: 110px; resize: vertical;
+    color: var(--ink); background: var(--page);
+    border: 1px solid var(--border); border-radius: 8px;
+  }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .note { font-size: 12px; color: var(--muted); }
+  .thinking { color: var(--muted); font-style: italic; font-size: 14px; }
+  .error { color: var(--critical); font-size: 14px; }
+  footer { text-align: center; font-size: 12px; color: var(--muted); padding: 20px; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍳 Recipes</h1>
+  <span class="tagline">no keys · no accounts · data stays in your browser</span>
+  <span class="spacer"></span>
+  <input id="search" type="search" placeholder="Search recipes…" aria-label="Search recipes">
+  <button id="newbtn" class="primary">New recipe</button>
+</header>
+<main>
+  <section id="listview">
+    <div id="tagchips"></div>
+    <div id="cards"></div>
+
+    <h2>Import with AI</h2>
+    <div class="card">
+      <textarea id="pastebox" placeholder="Paste any recipe — from a website, a note, a message — and AI will turn it into a structured recipe you can review before saving."></textarea>
+      <div class="toolbar">
+        <button id="aibtn" class="primary">Import with AI</button>
+        <span class="note">free keyless API · sends only the text you paste</span>
+      </div>
+      <div id="aistatus"></div>
+    </div>
+
+    <h2>Backup</h2>
+    <div class="card toolbar" style="margin-top:0">
+      <button id="export">Export JSON</button>
+      <button id="importbtn">Import JSON</button>
+      <input id="importfile" type="file" accept=".json,application/json" hidden>
+      <span class="note">recipes are stored in this browser's localStorage — export to move devices</span>
+    </div>
+  </section>
+
+  <section id="detailview" hidden>
+    <button class="back" id="backbtn">‹ All recipes</button>
+    <article class="card" id="detail"></article>
+  </section>
+
+  <section id="formview" hidden>
+    <h2 id="formtitle">New recipe</h2>
+    <form class="card" id="rform">
+      <label>Title
+        <input name="title" required placeholder="e.g. Kūmara & lentil curry">
+      </label>
+      <div class="row">
+        <label>Tags (comma-separated)
+          <input name="tags" placeholder="dinner, vegetarian">
+        </label>
+        <label>Servings
+          <input name="servings" type="number" min="1" step="1" placeholder="4">
+        </label>
+        <label>Minutes
+          <input name="minutes" type="number" min="1" step="1" placeholder="45">
+        </label>
+      </div>
+      <label>Ingredients (one per line)
+        <textarea name="ingredients" rows="8" required placeholder="2 cups red lentils&#10;1 large kūmara, cubed&#10;½ tsp salt"></textarea>
+      </label>
+      <label>Steps (one per line)
+        <textarea name="steps" rows="8" required placeholder="Rinse the lentils.&#10;Sauté the onion until soft."></textarea>
+      </label>
+      <label>Notes (optional)
+        <textarea name="notes" rows="2" placeholder="Freezes well."></textarea>
+      </label>
+      <div class="actions">
+        <button class="primary" type="submit">Save recipe</button>
+        <button type="button" id="cancelbtn">Cancel</button>
+      </div>
+    </form>
+  </section>
+</main>
+<footer>
+  No API keys, no sign-up · recipes never leave this browser except text you paste for AI import,
+  handled by <a href="https://pollinations.ai" rel="noopener" target="_blank">Pollinations.AI</a>'s free keyless API
+</footer>
+
+<script>
+const AI_API = "https://text.pollinations.ai/openai?referrer=kaywu-recipes";
+const STORE_KEY = "recipes-data-v1";
+
+const $ = (id) => document.getElementById(id);
+
+let state = load();
+let query = "";
+let filterTag = null;
+let openId = null;   // recipe shown in detail view
+let editId = null;   // recipe loaded in the form (null = new)
+let scaleTo = null;  // servings the detail view is scaled to
+
+function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (raw && Array.isArray(raw.recipes)) return raw;
+  } catch { /* corrupted or storage unavailable — start fresh */ }
+  return { recipes: [] };
+}
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+  catch { /* storage unavailable — keep working in memory */ }
+}
+
+// ---- Quantity parsing & scaling (pure JS, no AI) ----
+
+const UNI_FRAC = { "¼": 0.25, "½": 0.5, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, "⅕": 0.2, "⅖": 0.4,
+  "⅗": 0.6, "⅘": 0.8, "⅙": 1 / 6, "⅚": 5 / 6, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875 };
+const NICE_FRAC = [[0, ""], [0.125, "⅛"], [0.25, "¼"], [1 / 3, "⅓"], [0.375, "⅜"], [0.5, "½"],
+  [0.625, "⅝"], [2 / 3, "⅔"], [0.75, "¾"], [0.875, "⅞"], [1, "+1"]];
+
+function parseQty(s) {
+  let m;
+  if ((m = s.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)/))) return { val: +m[1] + +m[2] / +m[3], len: m[0].length };
+  if ((m = s.match(/^(\d+)\s*\/\s*(\d+)/))) return { val: +m[1] / +m[2], len: m[0].length };
+  if ((m = s.match(/^(\d+)?\s*([¼½¾⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/))) return { val: (m[1] ? +m[1] : 0) + UNI_FRAC[m[2]], len: m[0].length };
+  if ((m = s.match(/^(\d+(?:\.\d+)?)/))) return { val: +m[1], len: m[0].length };
+  return null;
+}
+
+function fmtQty(v) {
+  let whole = Math.floor(v + 1e-9);
+  let frac = v - whole;
+  let best = NICE_FRAC[0];
+  for (const cand of NICE_FRAC) if (Math.abs(cand[0] - frac) < Math.abs(best[0] - frac)) best = cand;
+  if (Math.abs(best[0] - frac) < 0.03) {
+    let sym = best[1];
+    if (sym === "+1") { whole += 1; sym = ""; }
+    if (whole === 0 && sym) return sym;
+    return sym ? whole + " " + sym : String(whole);
+  }
+  return String(Math.round(v * 100) / 100);
+}
+
+function scaleLine(line, factor) {
+  const q1 = parseQty(line);
+  if (!q1) return line;
+  let rest = line.slice(q1.len);
+  const range = rest.match(/^\s*[-–]\s*/);
+  if (range) {
+    const q2 = parseQty(rest.slice(range[0].length));
+    if (!q2) return line; // "7-grain" style — leave untouched
+    rest = rest.slice(range[0].length + q2.len);
+    return fmtQty(q1.val * factor) + "–" + fmtQty(q2.val * factor) + rest;
+  }
+  return fmtQty(q1.val * factor) + rest;
+}
+
+// ---- Views ----
+
+function setView(name) {
+  $("listview").hidden = name !== "list";
+  $("detailview").hidden = name !== "detail";
+  $("formview").hidden = name !== "form";
+  $("search").hidden = name !== "list";
+  $("newbtn").hidden = name === "form";
+}
+
+function allTags() {
+  const set = new Set();
+  for (const r of state.recipes) for (const t of r.tags) set.add(t);
+  return [...set].sort();
+}
+
+function matches(r) {
+  if (filterTag && !r.tags.includes(filterTag)) return false;
+  if (!query) return true;
+  const hay = (r.title + " " + r.tags.join(" ") + " " + r.ingredients.join(" ")).toLowerCase();
+  return hay.includes(query);
+}
+
+function renderList() {
+  const chips = $("tagchips");
+  chips.innerHTML = "";
+  const tags = allTags();
+  if (tags.length) {
+    const all = document.createElement("button");
+    all.className = "chip" + (filterTag === null ? " active" : "");
+    all.textContent = "All";
+    all.onclick = () => { filterTag = null; renderList(); };
+    chips.appendChild(all);
+    for (const t of tags) {
+      const c = document.createElement("button");
+      c.className = "chip" + (filterTag === t ? " active" : "");
+      c.textContent = t;
+      c.onclick = () => { filterTag = filterTag === t ? null : t; renderList(); };
+      chips.appendChild(c);
+    }
+  }
+
+  const box = $("cards");
+  box.innerHTML = "";
+  const shown = state.recipes.filter(matches)
+    .sort((a, b) => a.title.localeCompare(b.title));
+  if (shown.length === 0) {
+    const p = document.createElement("p");
+    p.className = "empty";
+    p.textContent = state.recipes.length === 0
+      ? "No recipes yet — add one, or paste any recipe below and let AI structure it for you."
+      : "Nothing matches that search.";
+    box.appendChild(p);
+    return;
+  }
+  for (const r of shown) {
+    const card = document.createElement("button");
+    card.className = "rcard";
+    const title = document.createElement("div");
+    title.className = "title";
+    title.textContent = r.title;
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = [r.servings && r.servings + " servings", r.minutes && r.minutes + " min"]
+      .filter(Boolean).join(" · ");
+    card.append(title, meta);
+    if (r.tags.length) {
+      const tagsEl = document.createElement("div");
+      tagsEl.className = "tags";
+      for (const t of r.tags) {
+        const s = document.createElement("span");
+        s.className = "chip mini";
+        s.textContent = t;
+        tagsEl.appendChild(s);
+      }
+      card.appendChild(tagsEl);
+    }
+    card.onclick = () => { openId = r.id; scaleTo = null; renderDetail(); setView("detail"); };
+    box.appendChild(card);
+  }
+}
+
+function renderDetail() {
+  const r = state.recipes.find((x) => x.id === openId);
+  if (!r) { setView("list"); renderList(); return; }
+  if (scaleTo === null) scaleTo = r.servings || 0;
+  const factor = r.servings ? scaleTo / r.servings : 1;
+
+  const box = $("detail");
+  box.innerHTML = "";
+  const h1 = document.createElement("h1");
+  h1.textContent = r.title;
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  if (r.servings) {
+    const stepper = document.createElement("span");
+    stepper.className = "stepper";
+    const minus = document.createElement("button");
+    minus.textContent = "−";
+    minus.setAttribute("aria-label", "Fewer servings");
+    minus.disabled = scaleTo <= 1;
+    minus.onclick = () => { scaleTo -= 1; renderDetail(); };
+    const n = document.createElement("span");
+    n.className = "n";
+    n.textContent = scaleTo + " servings";
+    const plus = document.createElement("button");
+    plus.textContent = "+";
+    plus.setAttribute("aria-label", "More servings");
+    plus.onclick = () => { scaleTo += 1; renderDetail(); };
+    stepper.append(minus, n, plus);
+    meta.appendChild(stepper);
+    if (scaleTo !== r.servings) {
+      const s = document.createElement("span");
+      s.className = "scalednote";
+      s.textContent = "scaled from " + r.servings;
+      meta.appendChild(s);
+    }
+  }
+  if (r.minutes) {
+    const t = document.createElement("span");
+    t.textContent = "⏱ " + r.minutes + " min";
+    meta.appendChild(t);
+  }
+  for (const tag of r.tags) {
+    const s = document.createElement("span");
+    s.className = "chip mini";
+    s.textContent = tag;
+    meta.appendChild(s);
+  }
+  box.append(h1, meta);
+
+  const ih = document.createElement("h3");
+  ih.textContent = "Ingredients";
+  const ul = document.createElement("ul");
+  for (const line of r.ingredients) {
+    const li = document.createElement("li");
+    li.textContent = factor === 1 ? line : scaleLine(line, factor);
+    ul.appendChild(li);
+  }
+  box.append(ih, ul);
+
+  const sh = document.createElement("h3");
+  sh.textContent = "Steps";
+  const ol = document.createElement("ol");
+  for (const line of r.steps) {
+    const li = document.createElement("li");
+    li.textContent = line;
+    ol.appendChild(li);
+  }
+  box.append(sh, ol);
+
+  if (r.notes) {
+    const nh = document.createElement("h3");
+    nh.textContent = "Notes";
+    const p = document.createElement("p");
+    p.className = "notes";
+    p.textContent = r.notes;
+    box.append(nh, p);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const edit = document.createElement("button");
+  edit.textContent = "Edit";
+  edit.onclick = () => openForm(r.id);
+  const del = document.createElement("button");
+  del.className = "danger";
+  del.textContent = "Delete";
+  del.onclick = () => {
+    if (!confirm('Delete "' + r.title + '"? This cannot be undone.')) return;
+    state.recipes = state.recipes.filter((x) => x.id !== r.id);
+    save();
+    setView("list");
+    renderList();
+  };
+  actions.append(edit, del);
+  box.appendChild(actions);
+}
+
+function openForm(id, prefill) {
+  editId = id;
+  const f = $("rform").elements;
+  const r = id ? state.recipes.find((x) => x.id === id) : null;
+  const src = r
+    ? { title: r.title, tags: r.tags.join(", "), servings: r.servings || "", minutes: r.minutes || "",
+        ingredients: r.ingredients.join("\n"), steps: r.steps.join("\n"), notes: r.notes }
+    : prefill || { title: "", tags: "", servings: "", minutes: "", ingredients: "", steps: "", notes: "" };
+  f.title.value = src.title;
+  f.tags.value = src.tags;
+  f.servings.value = src.servings;
+  f.minutes.value = src.minutes;
+  f.ingredients.value = src.ingredients;
+  f.steps.value = src.steps;
+  f.notes.value = src.notes;
+  $("formtitle").textContent = id ? "Edit recipe" : (prefill ? "Review the imported recipe" : "New recipe");
+  setView("form");
+  f.title.focus();
+}
+
+const splitLines = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+
+$("rform").onsubmit = (e) => {
+  e.preventDefault();
+  const f = $("rform").elements;
+  const rec = {
+    id: editId || crypto.randomUUID(),
+    title: f.title.value.trim(),
+    tags: f.tags.value.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 6),
+    servings: parseInt(f.servings.value, 10) || null,
+    minutes: parseInt(f.minutes.value, 10) || null,
+    ingredients: splitLines(f.ingredients.value),
+    steps: splitLines(f.steps.value),
+    notes: f.notes.value.trim(),
+    createdAt: editId
+      ? (state.recipes.find((x) => x.id === editId)?.createdAt ?? Date.now())
+      : Date.now(),
+  };
+  if (editId) state.recipes = state.recipes.map((x) => (x.id === editId ? rec : x));
+  else state.recipes.push(rec);
+  save();
+  openId = rec.id;
+  scaleTo = null;
+  renderDetail();
+  setView("detail");
+};
+
+// ---- AI paste-import (free keyless API) ----
+
+function stripAd(text) {
+  const markers = ["**Support Pollinations", "🌸", "Powered by Pollinations"];
+  let cut = text.length;
+  for (const m of markers) {
+    const i = text.indexOf(m);
+    if (i !== -1 && i < cut) cut = i;
+  }
+  return text.slice(0, cut).replace(/[-\s]+$/, "");
+}
+
+async function aiImport() {
+  const btn = $("aibtn");
+  const status = $("aistatus");
+  const pasted = $("pastebox").value.trim();
+  status.innerHTML = "";
+  if (!pasted) {
+    status.innerHTML = '<p class="error">Paste some recipe text first.</p>';
+    return;
+  }
+  btn.disabled = true;
+  status.innerHTML = '<p class="thinking">Reading your recipe and structuring it…</p>';
+  try {
+    const res = await fetch(AI_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai",
+        stream: false,
+        max_tokens: 3000,
+        messages: [
+          {
+            role: "system",
+            content:
+              'You convert pasted recipe text into strict JSON. Reply with ONLY one JSON object, no markdown fences, no commentary: ' +
+              '{"title": string, "servings": number|null, "minutes": number|null (total time), ' +
+              '"tags": string[] (up to 4 short lowercase tags like "dinner", "vegetarian"), ' +
+              '"ingredients": string[] (one item each, keep original quantities), ' +
+              '"steps": string[] (one action each, imperative), "notes": string (may be "")}. ' +
+              "Keep the recipe's own language. Use only what is in the text — never invent ingredients or steps.",
+          },
+          { role: "user", content: pasted },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(res.status === 429 ? "AI is rate-limited — try again in ~15 seconds." : "AI request failed (" + res.status + ")");
+    }
+    const data = await res.json();
+    const content = stripAd(data.choices?.[0]?.message?.content ?? "");
+    const start = content.indexOf("{");
+    const end = content.lastIndexOf("}");
+    if (start === -1 || end <= start) throw new Error("AI didn't return a recipe — try pasting cleaner text.");
+    const r = JSON.parse(content.slice(start, end + 1));
+    if (!r.title || !Array.isArray(r.ingredients) || r.ingredients.length === 0) {
+      throw new Error("That text doesn't look like a recipe — nothing to import.");
+    }
+    $("pastebox").value = "";
+    openForm(null, {
+      title: String(r.title),
+      tags: Array.isArray(r.tags) ? r.tags.map(String).join(", ") : "",
+      servings: Number.isFinite(r.servings) ? r.servings : "",
+      minutes: Number.isFinite(r.minutes) ? r.minutes : "",
+      ingredients: r.ingredients.map(String).join("\n"),
+      steps: Array.isArray(r.steps) ? r.steps.map(String).join("\n") : "",
+      notes: r.notes ? String(r.notes) : "",
+    });
+  } catch (err) {
+    status.innerHTML = "";
+    const p = document.createElement("p");
+    p.className = "error";
+    p.textContent = "❌ " + (err instanceof SyntaxError ? "AI returned something unreadable — try again." : err.message);
+    status.appendChild(p);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---- Wiring ----
+
+$("newbtn").onclick = () => openForm(null);
+$("cancelbtn").onclick = () => {
+  if (openId && state.recipes.some((x) => x.id === openId)) { renderDetail(); setView("detail"); }
+  else setView("list");
+};
+$("backbtn").onclick = () => { openId = null; renderList(); setView("list"); };
+$("search").oninput = (e) => { query = e.target.value.trim().toLowerCase(); renderList(); };
+$("aibtn").onclick = aiImport;
+
+$("export").onclick = () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "recipes-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$("importbtn").onclick = () => $("importfile").click();
+$("importfile").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const raw = JSON.parse(await file.text());
+    if (!Array.isArray(raw.recipes)) throw new Error("bad shape");
+    state = raw;
+    save();
+    renderList();
+  } catch {
+    alert("That file doesn't look like a recipes backup.");
+  }
+  e.target.value = "";
+};
+
+renderList();
+setView("list");
+</script>
+</body>
+</html>
